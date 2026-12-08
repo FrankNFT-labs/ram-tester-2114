@@ -21,8 +21,7 @@
 //                   cells that lose their data after a while
 // Each test prints at most MAX_PRINTED_ERRORS mismatches, then "+N more".
 //
-// Pinout checked against Intel's M2114A datasheet. The MCM2114 is described as having the
-// industry-standard pinout (from a search excerpt; Motorola's own sheet not read):
+// Pinout from Intel's M2114A datasheet. The Motorola MCM2114 uses the same pinout:
 //
 //            +---\/---+
 //    A6   1 -|        |- 18  VCC

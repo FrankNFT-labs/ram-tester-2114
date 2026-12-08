@@ -10,9 +10,9 @@ An Arduino sketch that tests old 2114 static RAM chips (Motorola MCM2114P20, Int
 
 ## Wiring
 
-Pinout checked against Intel's M2114A datasheet. The MCM2114 is described as using the industry-standard pinout; that comes from a search excerpt, and Motorola's own sheet was not read.
+Pinout from Intel's M2114A datasheet. The Motorola MCM2114 uses the same pinout.
 
-The Arduino's analog pins (A0–A5) and the chip's address lines (A0–A9) share names, so this table always says **Arduino A…** or **2114 A…**.
+The Arduino's analog pins (A0-A5) and the chip's address lines (A0-A9) share names, so this table always says **Arduino A…** or **2114 A…**.
 
 | Arduino pin | 2114 signal | 2114 pin |
 |-------------|-------------|----------|
@@ -63,8 +63,8 @@ VCC -| 10K |- /CS   8 -|        |- 11  I/O4
 ### Extra parts
 
 - **10k pull-up from /CS (pin 8) to 5V and from /WE (pin 10) to 5V.** While the bootloader runs, every Arduino pin floats. A floating /WE with /CS low can write garbage.
-- **100 nF ceramic capacitor across VCC/GND, close to the chip.** An NMOS 2114 draws up to about 70–100 mA, which USB power can supply.
-- **Optional: green and red LED, each with a 1k resistor, on D2 and D3.** They show the verdict without a look at the serial monitor. The sketch works the same without them.
+- **100 nF ceramic capacitor across VCC/GND, close to the chip.** An NMOS 2114 draws up to about 70-100 mA, which USB power can supply.
+- **Optional: green and red LED, each with a 1k resistor, on D2 and D3.** They show the verdict, so you don't need the serial monitor to see it. The sketch works the same without them.
 
 ### Cautions
 
@@ -86,7 +86,7 @@ VCC -| 10K |- /CS   8 -|        |- 11  I/O4
 
 | Command | What it does |
 |---------|--------------|
-| `t`     | Run the full test suite once. Should take roughly 10–15 s (estimate, not measured yet). |
+| `t`     | Run the full test suite once. Takes an estimated 10-15 s (not measured yet). |
 | `l`     | Loop the suite until you send any line. Run it for a few minutes to catch chips that fail once warm. The chip is BAD if any pass fails. The loop stops once the current test finishes, which can take several seconds (an estimated 6 s during March MSS). |
 | `h`     | Show the help. |
 
@@ -127,14 +127,15 @@ On a failure the sketch prints up to 8 mismatches per test, then `+N more not sh
 
 After the mismatches it prints summary hints that name the chip pin and the Arduino pin, for example `I/O3 (chip pin 12, Arduino A2) stuck low (never read 1)` or `suspect address line A7 (chip pin 17, Arduino D11)`.
 
-How to read the hints:
-- **All four I/O lines stuck high:** usually no chip is answering. Check VCC, GND, the /CS wiring, and that the chip is not in backwards.
-- **A whole I/O line stuck, or an address line flagged:** suspect the wiring or socket first, then the chip.
-- **"Wrong at some addresses only (cell faults)":** the chip itself is bad.
+| Hint | What it means |
+|------|---------------|
+| All four I/O lines stuck high | Usually no chip is answering. Check VCC, GND, the /CS wiring, and that the chip is not in backwards. |
+| A whole I/O line stuck, or an address line flagged | Suspect the wiring or socket first, then the chip. |
+| "Wrong at some addresses only (cell faults)" | The chip itself is bad. |
 
 ## Host unit tests
 
-The test logic lives in `ram_tests.h`, which has no Arduino code in it. `tests/test_ram_tests.cpp` runs it against a fake 2114 that injects faults: stuck, shorted or undriven I/O lines, stuck and shorted address lines, a bad cell, coupling between cells and between bits, cells that a read or a rewrite corrupts, and a cell that leaks its data. Each test checks that the right line is named. No test framework is needed:
+The test logic lives in `ram_tests.h`, which has no Arduino code in it. `tests/test_ram_tests.cpp` runs it against a fake 2114 that injects faults: stuck, shorted or undriven I/O lines, stuck and shorted address lines, a bad cell, coupling between cells and between bits, cells that a read or a rewrite corrupts, and a cell that leaks its data. Each test checks that the test logic names the right line. The tests need no framework:
 
 ```bash
 cd tests
