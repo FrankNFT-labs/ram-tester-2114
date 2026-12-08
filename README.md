@@ -35,7 +35,14 @@ The Arduino's analog pins (A0–A5) and the chip's address lines (A0–A9) share
 | 5V          | VCC         | 18       |
 | GND         | GND         | 9        |
 
-D0/D1 carry Serial. D2/D3 are unused.
+Optional pass/fail LEDs (not on the chip):
+
+| Arduino pin | Connects to |
+|-------------|-------------|
+| D2          | green LED (CHIP GOOD) anode; cathode through 1k to GND |
+| D3          | red LED (CHIP BAD) anode; cathode through 1k to GND |
+
+D0/D1 carry Serial.
 
 ### Chip pinout (top view, notch up)
 
@@ -57,6 +64,7 @@ D0/D1 carry Serial. D2/D3 are unused.
 
 - **10k pull-up from /CS (pin 8) to 5V and from /WE (pin 10) to 5V.** While the bootloader runs, every Arduino pin floats. A floating /WE with /CS low can write garbage.
 - **100 nF ceramic capacitor across VCC/GND, close to the chip.** An NMOS 2114 draws up to about 70–100 mA, which USB power can supply.
+- **Optional: green and red LED, each with a 1k resistor, on D2 and D3.** They show the verdict without a look at the serial monitor. The sketch works the same without them.
 
 ### Cautions
 
@@ -100,6 +108,17 @@ If test 1 finds a bad I/O line, test 2 compares only the I/O lines that passed, 
 ### Reading the output
 
 Each test prints `PASS` or `FAIL (N errors)`. The last line is **`CHIP GOOD`** or **`CHIP BAD`**.
+
+If the LEDs are fitted:
+
+| LEDs | Meaning |
+|------|---------|
+| both on for 0.5 s at power-up | lamp test |
+| green blinking | a run is going |
+| green steady | CHIP GOOD |
+| red steady | CHIP BAD |
+| red on while green still blinks (loop mode) | at least one pass failed; the chip is BAD whatever the later passes do |
+| both off | idle, or a loop stopped before its first pass finished (no verdict) |
 
 On a failure the sketch prints up to 8 mismatches per test, then `+N more not shown`. Each line gives:
 - the address,

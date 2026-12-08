@@ -59,7 +59,13 @@
 //   Arduino A5    /WE           10
 //   5V            VCC           18
 //   GND           GND           9
-//   (D2, D3 unused)
+//   D2            green LED (CHIP GOOD) + 1k resistor to GND   (optional)
+//   D3            red LED (CHIP BAD) + 1k resistor to GND      (optional)
+//
+// LEDs: both light for 0.5 s at power-up (lamp test). While a run is going the green
+// one blinks; afterwards green stays on for CHIP GOOD, red for CHIP BAD. In loop mode
+// red comes on as soon as one pass fails and stays on. Runs are still started from
+// the serial monitor. The sketch works the same without the LEDs.
 //
 // Hardware notes:
 // - 10k pull-ups from /CS (pin 8) and /WE (pin 10) to 5V: every Arduino pin floats while
@@ -110,7 +116,46 @@ const uint8_t DATA_CHIP_PINS[DATA_LINES] = {14, 13, 12, 11};
 const uint8_t CS_PIN = A4;  // chip pin 8, active low
 const uint8_t WE_PIN = A5;  // chip pin 10, active low
 
+const uint8_t LED_GOOD_PIN = 2;  // green, active high
+const uint8_t LED_BAD_PIN = 3;   // red, active high
+
 const uint16_t MAX_PRINTED_ERRORS = 8;  // per test; the count is always complete
+
+// ------------------------------------------------------------------ LEDs
+
+const uint16_t LAMP_TEST_MS = 500;
+const uint16_t BLINK_EVERY_OPS = 1024;  // bus operations per green toggle while running
+const uint16_t BLINK_PAUSE_MS = 125;    // green toggle period during a retention pause
+
+bool activity_blink = false;
+uint16_t operations_since_blink = 0;
+
+void toggle_good_led() {
+	digitalWrite(LED_GOOD_PIN, digitalRead(LED_GOOD_PIN) == HIGH ? LOW : HIGH);
+}
+
+// called on every chip access; blinks green while a run is going
+void count_bus_operation() {
+	if (!activity_blink) return;
+	if (++operations_since_blink >= BLINK_EVERY_OPS) {
+		operations_since_blink = 0;
+		toggle_good_led();
+	}
+}
+
+void set_leds(bool good, bool bad) {
+	digitalWrite(LED_GOOD_PIN, good ? HIGH : LOW);
+	digitalWrite(LED_BAD_PIN, bad ? HIGH : LOW);
+}
+
+void start_activity_blink() {
+	operations_since_blink = 0;
+	activity_blink = true;
+}
+
+void stop_activity_blink() {
+	activity_blink = false;
+}
 
 // ------------------------------------------------------------------ bus access
 
@@ -136,6 +181,7 @@ struct ArduinoRam : RamIO {
 			if (digitalRead(DATA_PINS[b]) == HIGH) nibble |= (uint8_t)(1 << b);
 		}
 		digitalWrite(CS_PIN, HIGH);
+		count_bus_operation();
 		return nibble;
 	}
 
@@ -152,10 +198,17 @@ struct ArduinoRam : RamIO {
 		digitalWrite(CS_PIN, HIGH);
 		release_data_bus();         // data hold time is 0 ns
 		digitalWrite(WE_PIN, HIGH);
+		count_bus_operation();
 	}
 
+	// idle state meanwhile: /CS and /WE high, the chip just holds its data
 	void pause_ms(uint16_t ms) override {
-		delay(ms);  // idle state: /CS and /WE high, the chip just holds its data
+		while (ms > 0) {
+			const uint16_t step = ms < BLINK_PAUSE_MS ? ms : BLINK_PAUSE_MS;
+			delay(step);
+			ms -= step;
+			if (activity_blink) toggle_good_led();
+		}
 	}
 };
 
@@ -369,13 +422,18 @@ SuiteOutcome run_suite(bool stop_on_key) {
 	return good ? SuiteOutcome::Good : SuiteOutcome::Bad;
 }
 
-void print_verdict(bool good) {
+// last line of a run, on serial and on the LEDs (green = GOOD, red = BAD, steady)
+void report_verdict(bool good) {
+	stop_activity_blink();
+	set_leds(good, !good);
 	Serial.println(good ? F("CHIP GOOD") : F("CHIP BAD"));
 }
 
 void run_once() {
+	set_leds(false, false);
+	start_activity_blink();
 	const SuiteOutcome outcome = run_suite(false);
-	print_verdict(outcome == SuiteOutcome::Good);
+	report_verdict(outcome == SuiteOutcome::Good);
 }
 
 // Repeats the suite until any line arrives; a chip that fails once is BAD.
@@ -384,13 +442,18 @@ void run_loop() {
 	Serial.println(F("looping - send any line to stop"));
 	uint16_t passes = 0;
 	uint16_t bad_passes = 0;
+	set_leds(false, false);
+	start_activity_blink();
 	while (true) {
 		Serial.print(F("--- pass "));
 		Serial.println(passes + 1);
 		const SuiteOutcome outcome = run_suite(true);
 		if (outcome == SuiteOutcome::Stopped) break;
 		passes++;
-		if (outcome == SuiteOutcome::Bad) bad_passes++;
+		if (outcome == SuiteOutcome::Bad) {
+			bad_passes++;
+			digitalWrite(LED_BAD_PIN, HIGH);  // latched: one bad pass makes the chip BAD
+		}
 		Serial.print(F("pass "));
 		Serial.print(passes);
 		Serial.print(outcome == SuiteOutcome::Good ? F(": good") : F(": BAD"));
@@ -407,9 +470,11 @@ void run_loop() {
 	Serial.print(bad_passes);
 	Serial.println(F(" bad"));
 	if (passes == 0) {
+		stop_activity_blink();
+		set_leds(false, false);
 		Serial.println(F("no complete pass: no verdict"));
 	} else {
-		print_verdict(bad_passes == 0);
+		report_verdict(bad_passes == 0);
 	}
 }
 
@@ -432,6 +497,13 @@ void setup() {
 		pinMode(ADDRESS_PINS[k], OUTPUT);
 	}
 	release_data_bus();
+
+	// lamp test: both LEDs on briefly, so a dead LED is not mistaken for a verdict
+	pinMode(LED_GOOD_PIN, OUTPUT);
+	pinMode(LED_BAD_PIN, OUTPUT);
+	set_leds(true, true);
+	delay(LAMP_TEST_MS);
+	set_leds(false, false);
 
 	Serial.begin(115200);
 	// no test here: an Uno or Nano resets every time the serial port is opened
