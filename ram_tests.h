@@ -250,7 +250,7 @@ inline TestResult test_checkerboard(RamIO& io, MismatchFn fn) {
 	return checker.finish();
 }
 
-// ----------------------------------------------------------------- 5. March C-
+// ----------------------------------------------------------------- 5. March MSS
 
 // Data backgrounds for the word-oriented March: 0 (0000/1111) is the classic
 // test; 5 (0101/1010) and 3 (0011/1100) also drive every pair of bits inside
@@ -258,41 +258,44 @@ inline TestResult test_checkerboard(RamIO& io, MismatchFn fn) {
 const uint8_t MARCH_BACKGROUNDS[] = {0x0, 0x5, 0x3};
 const uint8_t MARCH_BACKGROUND_COUNT = sizeof(MARCH_BACKGROUNDS);
 
-// March C-: up(w0); up(r0,w1); up(r1,w0); down(r0,w1); down(r1,w0); up(r0)
-// where "0" is the background and "1" its inverse. 10 operations per cell.
-inline void march_c_minus(RamIO& io, Checker& checker, uint8_t background) {
+// One March MSS element over all cells: read `expected` twice, then write
+// `next` twice. The second read catches a cell that the first read corrupted
+// (deceptive read-destructive fault); the second write is a non-transition
+// write, which catches a cell that rewriting the value it holds corrupts
+// (write-destructive fault). March C- does one read and one write and misses both.
+inline void march_element(RamIO& io, Checker& checker, uint16_t a, uint8_t expected, uint8_t next) {
+	checker.check_data(a, expected, io.read(a));
+	checker.check_data(a, expected, io.read(a));
+	io.write(a, next);
+	io.write(a, next);
+}
+
+// March MSS (Harutunyan et al., as used by github.com/ivop/ramtest2114):
+// up(w0); up(r0,r0,w1,w1); up(r1,r1,w0,w0); down(r0,r0,w1,w1); down(r1,r1,w0,w0); up(r0)
+// where "0" is the background and "1" its inverse. 18 operations per cell.
+// It covers everything March C- does (stuck, transition, address decoder and
+// coupling faults) plus the read- and write-destructive faults above.
+inline void march_mss(RamIO& io, Checker& checker, uint8_t background) {
 	const uint8_t zero = background & NIBBLE_MASK;
 	const uint8_t one = zero ^ NIBBLE_MASK;
 
 	for (uint16_t a = 0; a < RAM_SIZE; a++) io.write(a, zero);
-	for (uint16_t a = 0; a < RAM_SIZE; a++) {
-		checker.check_data(a, zero, io.read(a));
-		io.write(a, one);
-	}
-	for (uint16_t a = 0; a < RAM_SIZE; a++) {
-		checker.check_data(a, one, io.read(a));
-		io.write(a, zero);
-	}
-	for (uint16_t a = RAM_SIZE; a-- > 0;) {
-		checker.check_data(a, zero, io.read(a));
-		io.write(a, one);
-	}
-	for (uint16_t a = RAM_SIZE; a-- > 0;) {
-		checker.check_data(a, one, io.read(a));
-		io.write(a, zero);
-	}
+	for (uint16_t a = 0; a < RAM_SIZE; a++) march_element(io, checker, a, zero, one);
+	for (uint16_t a = 0; a < RAM_SIZE; a++) march_element(io, checker, a, one, zero);
+	for (uint16_t a = RAM_SIZE; a-- > 0;) march_element(io, checker, a, zero, one);
+	for (uint16_t a = RAM_SIZE; a-- > 0;) march_element(io, checker, a, one, zero);
 	for (uint16_t a = 0; a < RAM_SIZE; a++) checker.check_data(a, zero, io.read(a));
 }
 
-inline TestResult test_march_c_minus(RamIO& io, MismatchFn fn) {
+inline TestResult test_march(RamIO& io, MismatchFn fn) {
 	Checker checker(fn);
-	for (uint8_t i = 0; i < MARCH_BACKGROUND_COUNT; i++) march_c_minus(io, checker, MARCH_BACKGROUNDS[i]);
+	for (uint8_t i = 0; i < MARCH_BACKGROUND_COUNT; i++) march_mss(io, checker, MARCH_BACKGROUNDS[i]);
 	return checker.finish();
 }
 
 // ------------------------------------------------------------------ the suite
 
-enum class TestId : uint8_t { DataBus, AddressBus, Solid, Checkerboard, MarchCMinus };
+enum class TestId : uint8_t { DataBus, AddressBus, Solid, Checkerboard, March };
 const uint8_t TEST_COUNT = 5;
 
 // usable_bits only matters for the address bus test: pass usable_bits_after(data bus result).
@@ -302,7 +305,7 @@ inline TestResult run_test(TestId id, RamIO& io, MismatchFn fn, uint8_t usable_b
 		case TestId::AddressBus:   return test_address_bus(io, fn, usable_bits);
 		case TestId::Solid:        return test_solid(io, fn);
 		case TestId::Checkerboard: return test_checkerboard(io, fn);
-		case TestId::MarchCMinus:  return test_march_c_minus(io, fn);
+		case TestId::March:        return test_march(io, fn);
 	}
 	return TestResult();
 }

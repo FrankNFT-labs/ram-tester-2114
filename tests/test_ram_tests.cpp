@@ -47,6 +47,12 @@ struct FakeRam : RamIO {
 	int word_cell = -1;
 	uint8_t word_from = 0, word_to = 0;
 
+	// deceptive read-destructive cell: a read returns the right value, then bit 0 flips
+	int read_flip_cell = -1;
+
+	// write-destructive cell: writing a 0 into bit 0 while it already holds 0 flips it to 1
+	int write_flip_cell = -1;
+
 	FakeRam() {
 		for (uint16_t i = 0; i < RAM_SIZE; i++) cells[i] = (uint8_t)((i * 7 + 3) & NIBBLE_MASK);  // power-on garbage
 	}
@@ -74,11 +80,17 @@ struct FakeRam : RamIO {
 		if ((int)a == word_cell && (v >> word_from & 1)) v |= (uint8_t)(1 << word_to);
 		if ((int)a == bad_cell) v &= (uint8_t)~bad_cell_stuck_low;
 		const uint8_t old = cells[a];
+		if ((int)a == write_flip_cell && !(old & 1) && !(v & 1)) v |= 1;
 		cells[a] = v;
 		if ((int)a == aggressor && !(old & 1) && (v & 1)) cells[victim] |= 1;
 	}
 
-	uint8_t read(uint16_t address) override { return pins(cells[map(address)]); }
+	uint8_t read(uint16_t address) override {
+		const uint16_t a = map(address);
+		const uint8_t v = pins(cells[a]);
+		if ((int)a == read_flip_cell) cells[a] ^= 1;
+		return v;
+	}
 };
 
 // counts the mismatch callbacks and remembers the address-line hints
@@ -135,7 +147,7 @@ static void test_data_bit_stuck_low() {
 
 	TestResult solid = run(TestId::Solid, ram);
 	CHECK(solid.stuck_low == 0x4);
-	TestResult march = run(TestId::MarchCMinus, ram);
+	TestResult march = run(TestId::March, ram);
 	CHECK(march.errors > 0);
 	CHECK(march.stuck_low == 0x4);
 	CHECK(march.stuck_high == 0);
@@ -187,7 +199,7 @@ static void test_address_line_stuck_low() {
 	CHECK(addr.bad_address_lines == (1 << 7));
 	CHECK(hinted_lines == (1 << 7));
 	CHECK(addr.errors == 1);  // one hint per bad line, not repeated by pass 2
-	CHECK(run(TestId::MarchCMinus, ram).errors > 0);
+	CHECK(run(TestId::March, ram).errors > 0);
 }
 
 static void test_address_line_stuck_high() {
@@ -196,7 +208,7 @@ static void test_address_line_stuck_high() {
 	TestResult addr = run(TestId::AddressBus, ram);
 	CHECK(addr.bad_address_lines == (1 << 3));
 	CHECK(hinted_lines == (1 << 3));
-	CHECK(run(TestId::MarchCMinus, ram).errors > 0);
+	CHECK(run(TestId::March, ram).errors > 0);
 }
 
 static void test_address_lines_shorted_wired_and() {
@@ -213,7 +225,7 @@ static void test_address_lines_shorted_wired_or() {
 	TestResult addr = run(TestId::AddressBus, ram);
 	CHECK(addr.bad_address_lines == ((1 << 2) | (1 << 5)));
 	CHECK(hinted_short_pairs == ((1 << 2) | (1 << 5)));
-	CHECK(run(TestId::MarchCMinus, ram).errors > 0);
+	CHECK(run(TestId::March, ram).errors > 0);
 }
 
 static void test_single_bad_cell() {
@@ -226,7 +238,7 @@ static void test_single_bad_cell() {
 	CHECK(solid.errors == 1);
 	CHECK(solid.bad_bits == 0x1);
 	CHECK(solid.stuck_low == 0);  // one cell, not the whole I/O line
-	CHECK(run(TestId::MarchCMinus, ram).errors > 0);
+	CHECK(run(TestId::March, ram).errors > 0);
 }
 
 static void test_inter_cell_coupling_needs_march() {
@@ -235,7 +247,7 @@ static void test_inter_cell_coupling_needs_march() {
 	ram.victim = 0x200;
 	CHECK(run(TestId::Solid, ram).errors == 0);
 	CHECK(run(TestId::Checkerboard, ram).errors == 0);
-	CHECK(run(TestId::MarchCMinus, ram).errors > 0);
+	CHECK(run(TestId::March, ram).errors > 0);
 }
 
 // aggressor above the victim: only the descending March elements see it
@@ -243,7 +255,7 @@ static void test_coupling_from_higher_address_needs_descending_elements() {
 	FakeRam ram;
 	ram.aggressor = 0x200;
 	ram.victim = 0x100;
-	CHECK(run(TestId::MarchCMinus, ram).errors > 0);
+	CHECK(run(TestId::March, ram).errors > 0);
 }
 
 static void test_intra_word_coupling_needs_extra_background() {
@@ -257,11 +269,28 @@ static void test_intra_word_coupling_needs_extra_background() {
 	// background 0 alone (0000 / 1111) cannot see it ...
 	reset_record();
 	Checker only_zero(record);
-	march_c_minus(ram, only_zero, 0x0);
+	march_mss(ram, only_zero, 0x0);
 	CHECK(only_zero.finish().errors == 0);
 
 	// ... the full test with backgrounds 0, 5 and 3 does
-	CHECK(run(TestId::MarchCMinus, ram).errors > 0);
+	CHECK(run(TestId::March, ram).errors > 0);
+}
+
+// March MSS reads every cell twice: the second read sees what the first one broke
+static void test_deceptive_read_destructive_cell_needs_double_read() {
+	FakeRam ram;
+	ram.read_flip_cell = 0x0F3;
+	CHECK(run(TestId::Solid, ram).errors == 0);
+	CHECK(run(TestId::Checkerboard, ram).errors == 0);
+	CHECK(run(TestId::March, ram).errors > 0);
+}
+
+// March MSS writes every value twice: the second write is a non-transition write
+static void test_write_destructive_cell_needs_double_write() {
+	FakeRam ram;
+	ram.write_flip_cell = 0x0F3;
+	ram.cells[0x0F3] = 0x1;  // the first write of a 0 is then a real transition
+	CHECK(run(TestId::March, ram).errors > 0);
 }
 
 static Command feed_line(LineReader& reader, const char* line) {
@@ -304,6 +333,8 @@ int main() {
 	test_inter_cell_coupling_needs_march();
 	test_coupling_from_higher_address_needs_descending_elements();
 	test_intra_word_coupling_needs_extra_background();
+	test_deceptive_read_destructive_cell_needs_double_read();
+	test_write_destructive_cell_needs_double_write();
 	test_line_reader();
 
 	if (failures == 0) {

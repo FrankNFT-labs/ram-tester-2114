@@ -92,7 +92,7 @@ A line holding anything else (such as `test`) shows the help, so a typo never st
 | 2 | Address bus: power-of-two addresses (000, 001, 002 … 200) | stuck, open or shorted address lines (two addresses landing on one cell) |
 | 3 | Solid fill 0, then F | cells that cannot hold a 0 or a 1 |
 | 4 | Checkerboard 5/A, then A/5 | neighbouring cells and bits interfering |
-| 5 | March C- with data backgrounds 0, 5 and 3 | the main test: stuck cells, address decoder faults, coupling between cells and between bits of one nibble |
+| 5 | March MSS with data backgrounds 0, 5 and 3 (every cell read twice and written twice, 18 operations per cell) | the main test: stuck cells, address decoder faults, coupling between cells and between bits of one nibble, and cells that a read or a rewrite of the same value corrupts (which March C- misses) |
 
 If test 1 finds a bad I/O line, test 2 compares only the I/O lines that passed, so it can still name the right address line.
 

@@ -12,9 +12,11 @@
 //   2. address bus  power-of-two addresses: stuck, open or shorted A0-A9, aliasing
 //   3. solid fill   whole chip 0, then F
 //   4. checkerboard 5/A alternating by address, then the inverse
-//   5. March C-     10 operations per cell; run with data backgrounds 0 (the
-//                   classic test), plus 5 and 3, an extra that also catches
-//                   coupling between bits of the same nibble
+//   5. March MSS    18 operations per cell (every cell read twice and written
+//                   twice, which also catches cells that a read or a rewrite
+//                   corrupts); run with data backgrounds 0 (the classic test),
+//                   plus 5 and 3, which also catch coupling between bits of
+//                   the same nibble
 // Each test prints at most MAX_PRINTED_ERRORS mismatches, then "+N more".
 //
 // Pinout checked against Intel's M2114A datasheet. The MCM2114 is described as having the
@@ -246,7 +248,7 @@ void print_test_name(TestId id) {
 		case TestId::AddressBus:   Serial.print(F("address bus (power-of-two addresses)")); break;
 		case TestId::Solid:        Serial.print(F("solid fill 0 and F")); break;
 		case TestId::Checkerboard: Serial.print(F("checkerboard 5/A and A/5")); break;
-		case TestId::MarchCMinus:  Serial.print(F("March C- (backgrounds 0, 5, 3)")); break;
+		case TestId::March:        Serial.print(F("March MSS (backgrounds 0, 5, 3)")); break;
 	}
 }
 
