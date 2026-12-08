@@ -53,6 +53,13 @@ struct FakeRam : RamIO {
 	// write-destructive cell: writing a 0 into bit 0 while it already holds 0 flips it to 1
 	int write_flip_cell = -1;
 
+	// leaky cell: bit 0 drops to 0 once the cell has gone leak_after_ms without a write.
+	// Only pause_ms() moves the fake clock, so back-to-back tests never see the leak.
+	int leaky_cell = -1;
+	uint32_t leak_after_ms = 0;
+	uint32_t now_ms = 0;
+	uint32_t leaky_written_at = 0;
+
 	FakeRam() {
 		for (uint16_t i = 0; i < RAM_SIZE; i++) cells[i] = (uint8_t)((i * 7 + 3) & NIBBLE_MASK);  // power-on garbage
 	}
@@ -81,16 +88,20 @@ struct FakeRam : RamIO {
 		if ((int)a == bad_cell) v &= (uint8_t)~bad_cell_stuck_low;
 		const uint8_t old = cells[a];
 		if ((int)a == write_flip_cell && !(old & 1) && !(v & 1)) v |= 1;
+		if ((int)a == leaky_cell) leaky_written_at = now_ms;
 		cells[a] = v;
 		if ((int)a == aggressor && !(old & 1) && (v & 1)) cells[victim] |= 1;
 	}
 
 	uint8_t read(uint16_t address) override {
 		const uint16_t a = map(address);
+		if ((int)a == leaky_cell && now_ms - leaky_written_at >= leak_after_ms) cells[a] &= (uint8_t)~1;
 		const uint8_t v = pins(cells[a]);
 		if ((int)a == read_flip_cell) cells[a] ^= 1;
 		return v;
 	}
+
+	void pause_ms(uint16_t ms) override { now_ms += ms; }
 };
 
 // counts the mismatch callbacks and remembers the address-line hints
@@ -293,6 +304,24 @@ static void test_write_destructive_cell_needs_double_write() {
 	CHECK(run(TestId::March, ram).errors > 0);
 }
 
+// a cell that forgets after half a second passes every back-to-back test
+static void test_leaky_cell_needs_retention_pause() {
+	FakeRam ram;
+	ram.leaky_cell = 0x2F0;
+	ram.leak_after_ms = 500;
+	for (uint8_t t = 0; t < TEST_COUNT; t++) {
+		if ((TestId)t == TestId::Retention) continue;
+		CHECK(run((TestId)t, ram).errors == 0);
+	}
+	CHECK(ram.now_ms == 0);  // no other test waits
+
+	TestResult r = run(TestId::Retention, ram);
+	CHECK(r.errors == 1);       // the F fill: bit 0 leaked away
+	CHECK(r.bad_bits == 0x1);
+	CHECK(r.stuck_low == 0);    // one cell, not the whole I/O line
+	CHECK(ram.now_ms == 2 * (uint32_t)RETENTION_PAUSE_MS);  // paused once per fill
+}
+
 static Command feed_line(LineReader& reader, const char* line) {
 	Command last = Command::None;
 	for (const char* p = line; *p; p++) {
@@ -335,6 +364,7 @@ int main() {
 	test_intra_word_coupling_needs_extra_background();
 	test_deceptive_read_destructive_cell_needs_double_read();
 	test_write_destructive_cell_needs_double_write();
+	test_leaky_cell_needs_retention_pause();
 	test_line_reader();
 
 	if (failures == 0) {

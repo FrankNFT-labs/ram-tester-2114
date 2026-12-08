@@ -78,7 +78,7 @@ D0/D1 carry Serial. D2/D3 are unused.
 
 | Command | What it does |
 |---------|--------------|
-| `t`     | Run the full test suite once. Takes a few seconds. |
+| `t`     | Run the full test suite once. Should take roughly 10–15 s (estimate, not measured yet). |
 | `l`     | Loop the suite until you send any line. Run it for a few minutes to catch chips that fail once warm. The chip is BAD if any pass fails. |
 | `h`     | Show the help. |
 
@@ -93,6 +93,7 @@ A line holding anything else (such as `test`) shows the help, so a typo never st
 | 3 | Solid fill 0, then F | cells that cannot hold a 0 or a 1 |
 | 4 | Checkerboard 5/A, then A/5 | neighbouring cells and bits interfering |
 | 5 | March MSS with data backgrounds 0, 5 and 3 (every cell read twice and written twice, 18 operations per cell) | the main test: stuck cells, address decoder faults, coupling between cells and between bits of one nibble, and cells that a read or a rewrite of the same value corrupts (which March C- misses) |
+| 6 | Retention: fill 0, wait 2 s, read back; then the same with F | cells that lose their data after a while (the other tests read every cell back within a fraction of a second) |
 
 If test 1 finds a bad I/O line, test 2 compares only the I/O lines that passed, so it can still name the right address line.
 
@@ -114,7 +115,7 @@ How to read the hints:
 
 ## Host unit tests
 
-The test logic lives in `ram_tests.h`, which has no Arduino code in it. `tests/test_ram_tests.cpp` runs it against a fake 2114 that injects faults: stuck, shorted or undriven I/O lines, stuck and shorted address lines, a bad cell, and coupling between cells and between bits. Each test checks that the right line is named. No test framework is needed:
+The test logic lives in `ram_tests.h`, which has no Arduino code in it. `tests/test_ram_tests.cpp` runs it against a fake 2114 that injects faults: stuck, shorted or undriven I/O lines, stuck and shorted address lines, a bad cell, coupling between cells and between bits, cells that a read or a rewrite corrupts, and a cell that leaks its data. Each test checks that the right line is named. No test framework is needed:
 
 ```bash
 cd tests
@@ -126,5 +127,5 @@ clang++ -std=c++17 -Wall -Wextra -Werror -I.. test_ram_tests.cpp -o test_ram_tes
 | File | Contents |
 |------|----------|
 | `ram-tester-2114.ino` | pin map, bus timing, serial menu, output |
-| `ram_tests.h` | the five tests, fault hints, command parser |
+| `ram_tests.h` | the six tests, fault hints, command parser |
 | `tests/test_ram_tests.cpp` | host unit tests with a fault-injecting fake chip |

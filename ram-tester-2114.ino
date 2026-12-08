@@ -17,6 +17,8 @@
 //                   corrupts); run with data backgrounds 0 (the classic test),
 //                   plus 5 and 3, which also catch coupling between bits of
 //                   the same nibble
+//   6. retention    whole chip 0, wait 2 s, read back; then the same with F:
+//                   cells that lose their data after a while
 // Each test prints at most MAX_PRINTED_ERRORS mismatches, then "+N more".
 //
 // Pinout checked against Intel's M2114A datasheet. The MCM2114 is described as having the
@@ -86,7 +88,9 @@
 //   stuck high, instead of reading back the level the Arduino last left on the wire
 //   and passing. The pull-up (~35k) is far weaker than the chip's output.
 // - Timing: digitalWrite() takes microseconds, far longer than the 200 ns cycle, so
-//   the only explicit delay is 1 us with /CS low. A full suite takes a few seconds.
+//   the only explicit delay is 1 us with /CS low. A full suite should take roughly
+//   10-15 s (estimate, not measured): most of it March MSS, plus the 2 x 2 s
+//   retention pauses.
 //
 // Not tested on hardware yet. Test logic lives in ram_tests.h; host unit tests with a
 // fault-injecting fake chip are in tests/test_ram_tests.cpp.
@@ -148,6 +152,10 @@ struct ArduinoRam : RamIO {
 		digitalWrite(CS_PIN, HIGH);
 		release_data_bus();         // data hold time is 0 ns
 		digitalWrite(WE_PIN, HIGH);
+	}
+
+	void pause_ms(uint16_t ms) override {
+		delay(ms);  // idle state: /CS and /WE high, the chip just holds its data
 	}
 };
 
@@ -249,6 +257,7 @@ void print_test_name(TestId id) {
 		case TestId::Solid:        Serial.print(F("solid fill 0 and F")); break;
 		case TestId::Checkerboard: Serial.print(F("checkerboard 5/A and A/5")); break;
 		case TestId::March:        Serial.print(F("March MSS (backgrounds 0, 5, 3)")); break;
+		case TestId::Retention:    Serial.print(F("retention (0 and F, 2 s pause each)")); break;
 	}
 }
 
@@ -321,7 +330,7 @@ void drain_input() {
 	serial_reader.reset();
 }
 
-// Runs the five tests in order. With stop_on_key, a key between two tests ends the
+// Runs all the tests in order. With stop_on_key, a key between two tests ends the
 // run early (Stopped); the test in progress always finishes.
 SuiteOutcome run_suite(bool stop_on_key) {
 	bool good = true;

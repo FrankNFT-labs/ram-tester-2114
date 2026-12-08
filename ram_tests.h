@@ -18,6 +18,7 @@ const uint8_t NIBBLE_MASK = 0x0F;
 struct RamIO {
 	virtual uint8_t read(uint16_t address) = 0;                // low 4 bits valid
 	virtual void write(uint16_t address, uint8_t nibble) = 0;
+	virtual void pause_ms(uint16_t ms) = 0;                    // chip idle (deselected) meanwhile
 };
 
 // How the sketch should explain one mismatch.
@@ -230,9 +231,10 @@ inline uint8_t all_one(uint16_t) { return 0xF; }
 inline uint8_t checkerboard(uint16_t address) { return (address & 1) ? 0xA : 0x5; }
 inline uint8_t inverse_checkerboard(uint16_t address) { return (address & 1) ? 0x5 : 0xA; }
 
-// Writes the whole chip, then reads it all back.
-inline void fill_and_verify(RamIO& io, Checker& checker, PatternFn pattern) {
+// Writes the whole chip, waits pause (ms, 0 = no wait), then reads it all back.
+inline void fill_and_verify(RamIO& io, Checker& checker, PatternFn pattern, uint16_t pause = 0) {
 	for (uint16_t a = 0; a < RAM_SIZE; a++) io.write(a, pattern(a));
+	if (pause > 0) io.pause_ms(pause);
 	for (uint16_t a = 0; a < RAM_SIZE; a++) checker.check_data(a, pattern(a), io.read(a));
 }
 
@@ -293,10 +295,25 @@ inline TestResult test_march(RamIO& io, MismatchFn fn) {
 	return checker.finish();
 }
 
+// ---------------------------------------------------------------- 6. retention
+
+const uint16_t RETENTION_PAUSE_MS = 2000;
+
+// Fills the chip with 0, leaves it deselected for RETENTION_PAUSE_MS, reads it
+// back; then the same with F. Catches cells that lose their data after a while
+// (a leaky NMOS cell): the other tests read every cell back within a fraction
+// of a second of writing it, too soon to see that.
+inline TestResult test_retention(RamIO& io, MismatchFn fn) {
+	Checker checker(fn);
+	fill_and_verify(io, checker, all_zero, RETENTION_PAUSE_MS);
+	fill_and_verify(io, checker, all_one, RETENTION_PAUSE_MS);
+	return checker.finish();
+}
+
 // ------------------------------------------------------------------ the suite
 
-enum class TestId : uint8_t { DataBus, AddressBus, Solid, Checkerboard, March };
-const uint8_t TEST_COUNT = 5;
+enum class TestId : uint8_t { DataBus, AddressBus, Solid, Checkerboard, March, Retention };
+const uint8_t TEST_COUNT = 6;
 
 // usable_bits only matters for the address bus test: pass usable_bits_after(data bus result).
 inline TestResult run_test(TestId id, RamIO& io, MismatchFn fn, uint8_t usable_bits) {
@@ -306,6 +323,7 @@ inline TestResult run_test(TestId id, RamIO& io, MismatchFn fn, uint8_t usable_b
 		case TestId::Solid:        return test_solid(io, fn);
 		case TestId::Checkerboard: return test_checkerboard(io, fn);
 		case TestId::March:        return test_march(io, fn);
+		case TestId::Retention:    return test_retention(io, fn);
 	}
 	return TestResult();
 }
