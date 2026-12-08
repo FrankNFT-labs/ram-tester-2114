@@ -70,7 +70,7 @@
 //   its LED loads it, so it must not be /CS, /WE or a data line.
 // - Insert and remove the chip with the power off, and check pin 1 (notch / dot end)
 //   before powering up: a 2114 plugged in backwards gets 5V on its GND pin.
-// - Same wiring as a table: WIRING.md next to this file.
+// - Same wiring as a table, plus usage: README.md next to this file.
 //
 // Bus handling (the 2114 drives I/O whenever /CS is low and /WE is high):
 // - Idle: /CS high, /WE high, address pins driven, data pins INPUT_PULLUP.
