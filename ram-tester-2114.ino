@@ -484,7 +484,8 @@ void print_help() {
 	Serial.println(F("2114 SRAM tester (1024 x 4) - nothing runs until you ask"));
 	Serial.println(F("send one command per line (serial monitor: 115200 baud, line ending Newline)"));
 	Serial.println(F("  t   run the full test suite once"));
-	Serial.println(F("  l   loop the suite until you send any line (catches chips that fail warm)"));
+	Serial.println(F("  l   loop the suite until you send any line (catches chips that fail warm);"));
+	Serial.println(F("      it stops once the current test finishes, which can take a few seconds"));
 	Serial.println(F("  h   this help"));
 }
 

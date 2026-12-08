@@ -87,7 +87,7 @@ D0/D1 carry Serial.
 | Command | What it does |
 |---------|--------------|
 | `t`     | Run the full test suite once. Should take roughly 10–15 s (estimate, not measured yet). |
-| `l`     | Loop the suite until you send any line. Run it for a few minutes to catch chips that fail once warm. The chip is BAD if any pass fails. |
+| `l`     | Loop the suite until you send any line. Run it for a few minutes to catch chips that fail once warm. The chip is BAD if any pass fails. The loop stops once the current test finishes, which can take several seconds (an estimated 6 s during March MSS). |
 | `h`     | Show the help. |
 
 A line holding anything else (such as `test`) shows the help, so a typo never starts a test.

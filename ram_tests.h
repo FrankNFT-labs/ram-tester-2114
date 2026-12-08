@@ -272,7 +272,9 @@ inline void march_element(RamIO& io, Checker& checker, uint16_t a, uint8_t expec
 	io.write(a, next);
 }
 
-// March MSS (Harutunyan et al., as used by github.com/ivop/ramtest2114):
+// March MSS (G. Harutunyan, V. A. Vardanian, Y. Zorian, "Minimal march tests for
+// unlinked static faults in random access memories", VTS 2005; as used by
+// github.com/ivop/ramtest2114):
 // up(w0); up(r0,r0,w1,w1); up(r1,r1,w0,w0); down(r0,r0,w1,w1); down(r1,r1,w0,w0); up(r0)
 // where "0" is the background and "1" its inverse. 18 operations per cell.
 // It covers everything March C- does (stuck, transition, address decoder and
