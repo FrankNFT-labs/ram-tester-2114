@@ -148,3 +148,8 @@ clang++ -std=c++17 -Wall -Wextra -Werror -I.. test_ram_tests.cpp -o test_ram_tes
 | `ram-tester-2114.ino` | pin map, bus timing, serial menu, output |
 | `ram_tests.h` | the six tests, fault hints, command parser |
 | `tests/test_ram_tests.cpp` | host unit tests with a fault-injecting fake chip |
+| `LICENSE` | MIT licence |
+
+## License
+
+MIT, see [LICENSE](LICENSE).
