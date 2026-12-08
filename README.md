@@ -32,6 +32,8 @@ The Arduino's analog pins (A0-A5) and the chip's address lines (A0-A9) share nam
 | Arduino A3  | I/O4        | 11       |
 | Arduino A4  | /CS         | 8        |
 | Arduino A5  | /WE         | 10       |
+| 5V via 10k  | /CS pull-up | 8        |
+| 5V via 10k  | /WE pull-up | 10       |
 | 5V          | VCC         | 18       |
 | GND         | GND         | 9        |
 
