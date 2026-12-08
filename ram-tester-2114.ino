@@ -384,13 +384,15 @@ void drain_input() {
 }
 
 // Runs all the tests in order. With stop_on_key, a key between two tests ends the
-// run early (Stopped); the test in progress always finishes.
+// run early: Stopped if every test so far passed, Bad if one already failed (so a
+// failure is never thrown away). The test in progress always finishes.
 SuiteOutcome run_suite(bool stop_on_key) {
 	bool good = true;
 	uint8_t usable_bits = NIBBLE_MASK;
 
 	for (uint8_t t = 0; t < TEST_COUNT; t++) {
-		if (stop_on_key && stop_requested()) return SuiteOutcome::Stopped;
+		// a pass cut short after a failure still counts as BAD
+		if (stop_on_key && stop_requested()) return good ? SuiteOutcome::Stopped : SuiteOutcome::Bad;
 
 		const TestId id = (TestId)t;
 		Serial.print(t + 1);
@@ -466,7 +468,7 @@ void run_loop() {
 
 	Serial.print(F("stopped after "));
 	Serial.print(passes);
-	Serial.print(F(" complete passes, "));
+	Serial.print(F(" passes (a failing pass counts even if cut short), "));
 	Serial.print(bad_passes);
 	Serial.println(F(" bad"));
 	if (passes == 0) {
